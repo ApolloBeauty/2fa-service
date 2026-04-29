@@ -1,0 +1,97 @@
+Вот полная документация по всем эндпоинтам твоего FastAPI сервиса — можно использовать прямо в ВКР или как техническое задание для интеграции с 1С.
+
+REST API документация — 2FA Service
+Base URL: http://localhost:8000
+Swagger UI: http://localhost:8000/docs
+
+Эндпоинты
+POST /otp/request_code
+Запрашивает генерацию и отправку OTP-кода пользователю.
+
+Request body:
+
+json
+{
+  "username": "ivanov"
+}
+Responses:
+
+Код	Тело	Описание
+200	{"status": "sent"}	Код сгенерирован и отправлен
+404	{"detail": "User not found"}	Пользователь не найден в БД
+502	{"detail": "Failed to deliver code"}	Ошибка доставки (Telegram недоступен)
+422	{"detail": [...]}	Ошибка валидации запроса
+Логика:
+
+Генерирует случайный 6-значный код (secrets.choice)
+
+Сохраняет в Redis с ключом otp:{username} и TTL 600 сек
+
+Сбрасывает счётчик попыток
+
+Отправляет через Telegram Bot API
+​
+
+POST /otp/validate_code
+Проверяет введённый пользователем OTP-код.
+
+Request body:
+
+json
+{
+  "username": "ivanov",
+  "code": "847291"
+}
+Responses:
+
+Код	Тело	Описание
+200	{"valid": true, "reason": "ok"}	Код верный, сессия подтверждена
+200	{"valid": false, "reason": "invalid_code"}	Неверный код
+200	{"valid": false, "reason": "code_expired"}	Код истёк (TTL вышел)
+200	{"valid": false, "reason": "too_many_attempts"}	Превышен лимит попыток (3)
+422	{"detail": [...]}	Ошибка валидации запроса
+Логика:
+
+Проверяет счётчик попыток в Redis (ключ otp:attempts:{username})
+
+При attempts >= 3 → too_many_attempts без проверки кода
+
+Читает код из Redis → None означает code_expired
+
+При совпадении удаляет оба ключа из Redis (код нельзя использовать повторно)
+
+При несовпадении инкрементирует счётчик попыток
+​
+
+POST /otp/dev/create_user ⚠️
+Создаёт тестового пользователя. Только для разработки — удалить перед продакшеном.
+
+Query parameters:
+
+Параметр	Тип	Обязательный	Описание
+username	string	✅	Логин пользователя (как в 1С)
+contact	string	✅	Telegram chat_id пользователя
+provider	string	❌	Провайдер доставки (default: "telegram")
+Responses:
+
+Код	Тело	Описание
+200	{"status": "created", "username": "..."}	Пользователь создан
+200	{"status": "already_exists", "username": "..."}	Уже существует
+Конфигурация (.env)
+Переменная	Значение по умолчанию	Описание
+OTP_TTL_SECONDS	600	Время жизни кода в секундах
+OTP_MAX_ATTEMPTS	3	Максимум неверных попыток
+OTP_CODE_LENGTH	6	Длина OTP-кода
+DELIVERY_PROVIDER	telegram	Провайдер доставки
+TELEGRAM_BOT_TOKEN	—	Токен Telegram бота
+Как 1С будет вызывать эти эндпоинты
+Из расширения 1С запросы будут уходить так:
+
+text
+1. Пользователь вводит логин/пароль → 1С аутентифицирует
+2. 1С делает HTTP POST /otp/request_code {"username": "ivanov"}
+3. Пользователю приходит код в Telegram
+4. Пользователь вводит код в форме 1С
+5. 1С делает HTTP POST /otp/validate_code {"username": "ivanov", "code": "847291"}
+6. Если {"valid": true} → открываем доступ к системе
+   Если {"valid": false} → показываем ошибку
