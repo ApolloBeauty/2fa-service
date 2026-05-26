@@ -1,0 +1,165 @@
+REST API документация - 2FA Service
+Base URL: http://localhost:8000
+Swagger UI: http://localhost:8000/docs
+
+Назначение сервиса
+Сервис реализует второй фактор аутентификации для 1С:Предприятие. После успешного ввода логина и пароля в 1С клиент запрашивает одноразовый код, пользователь получает его через выбранный канал доставки и вводит код в форме 1С.
+
+Поддерживаемые каналы доставки OTP
+- telegram - основной канал прототипа через Telegram Bot API;
+- email - отправка кода через SMTP-сервер;
+- sms - отправка кода через внешний HTTP API SMS-провайдера.
+
+GET /health
+Проверяет доступность API.
+
+Response 200:
+{"status": "ok"}
+
+GET /otp/providers
+Возвращает список каналов доставки, поддерживаемых текущей версией сервиса.
+
+Response 200:
+{"providers": ["telegram", "sms", "email"]}
+
+POST /otp/request_code
+Запрашивает генерацию и отправку OTP-кода пользователю.
+
+Request body:
+{
+  "username": "ivanov"
+}
+
+Responses:
+200 {"status": "sent"} - код сгенерирован, доставлен и сохранен в Redis
+200 {"status": "skipped", "reason": "2fa_disabled"} - у пользователя отключен второй фактор
+404 {"detail": "User not found"} - пользователь не найден
+502 {"detail": "Failed to deliver code"} - не удалось доставить код
+422 {"detail": [...]} - ошибка валидации запроса
+
+Логика:
+1. API проверяет наличие пользователя в PostgreSQL.
+2. Если у пользователя отключен флаг is_2fa_enabled, событие записывается в журнал, а второй фактор пропускается.
+3. Сервис определяет delivery_provider пользователя: telegram, email или sms.
+4. Генерируется случайный цифровой код длиной OTP_CODE_LENGTH.
+5. Код отправляется пользователю через выбранный канал доставки.
+6. Только после успешной доставки код сохраняется в Redis с ключом otp:{username} и TTL OTP_TTL_SECONDS.
+7. Счетчик неудачных попыток otp:attempts:{username} сбрасывается.
+8. Результат операции записывается в auth_logs.
+
+POST /otp/validate_code
+Проверяет введенный пользователем OTP-код.
+
+Request body:
+{
+  "username": "ivanov",
+  "code": "847291"
+}
+
+Responses:
+200 {"valid": true, "reason": "ok"} - код верный
+200 {"valid": true, "reason": "2fa_disabled"} - у пользователя отключен второй фактор
+200 {"valid": false, "reason": "invalid_code"} - код неверный
+200 {"valid": false, "reason": "code_expired"} - код отсутствует или истек TTL
+200 {"valid": false, "reason": "too_many_attempts"} - превышен лимит попыток
+404 {"detail": "User not found"} - пользователь не найден
+422 {"detail": [...]} - ошибка валидации запроса
+
+Логика:
+1. API проверяет наличие пользователя.
+2. Если 2FA отключена, проверка кода пропускается.
+3. Проверяется счетчик Redis otp:attempts:{username}.
+4. Если счетчик достиг OTP_MAX_ATTEMPTS, возвращается too_many_attempts.
+5. Сервис читает ключ otp:{username}; отсутствие ключа означает code_expired.
+6. При совпадении кодов ключ кода и счетчик попыток удаляются.
+7. При несовпадении счетчик попыток увеличивается.
+8. Каждая проверка записывается в auth_logs.
+
+GET /admin/users
+Возвращает список пользователей и параметры их второго фактора.
+
+POST /admin/users
+Создает пользователя для 2FA.
+
+Request body:
+{
+  "username": "ivanov",
+  "contact": "123456789",
+  "provider": "telegram"
+}
+
+Для provider=email в contact указывается адрес электронной почты.
+Для provider=sms в contact указывается номер телефона или идентификатор, ожидаемый SMS-провайдером.
+
+PATCH /admin/users/{username}/toggle
+Включает или отключает второй фактор для пользователя.
+
+DELETE /admin/users/{username}
+Удаляет пользователя из подсистемы 2FA.
+
+GET /admin/settings
+Возвращает политики безопасности:
+- otp_ttl_seconds;
+- otp_max_attempts;
+- otp_code_length;
+- delivery_provider;
+- supported_providers.
+
+PUT /admin/settings
+Обновляет политики безопасности.
+
+Request body:
+{
+  "otp_ttl_seconds": 600,
+  "otp_max_attempts": 3,
+  "otp_code_length": 6,
+  "delivery_provider": "telegram"
+}
+
+GET /monitoring/stats
+Возвращает агрегированную статистику событий аутентификации.
+
+GET /monitoring/logs
+Возвращает журнал событий с фильтрацией.
+
+Query parameters:
+- page;
+- limit;
+- username;
+- success;
+- event_type.
+
+GET /monitoring/anomalies
+Возвращает признаки подозрительной активности:
+- 5 и более неудачных проверок кода одним пользователем за последний час;
+- 10 и более неудачных проверок с одного IP-адреса за последний час.
+
+Конфигурация .env
+OTP_TTL_SECONDS=600
+OTP_MAX_ATTEMPTS=3
+OTP_CODE_LENGTH=6
+DELIVERY_PROVIDER=telegram
+TELEGRAM_BOT_TOKEN=
+
+Для Email OTP:
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USERNAME=
+SMTP_PASSWORD=
+SMTP_FROM=2fa-service@example.local
+SMTP_USE_TLS=true
+
+Для SMS OTP:
+SMS_API_URL=
+SMS_API_TOKEN=
+SMS_SENDER=2FA
+
+Как 1С вызывает сервис
+1. Пользователь вводит логин и пароль в 1С.
+2. Расширение 1С вызывает POST /otp/request_code.
+3. Если ответ {"status": "skipped"}, форма второго фактора закрывается с успешным результатом.
+4. Если ответ {"status": "sent"}, пользователь получает код через выбранный канал доставки.
+5. Пользователь вводит код в форме 1С.
+6. Расширение 1С вызывает POST /otp/validate_code.
+7. Если {"valid": true}, доступ к системе продолжается.
+8. Если {"valid": false}, форма показывает причину отказа и предлагает повторить ввод.

@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>2FA Admin Panel — 1С:Предприятие</title>
+<link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-font-smoothing:antialiased;scroll-behavior:smooth}
+:root{
+  --bg:#0f0f14;--surface:#16161e;--surface2:#1c1c26;--offset:#21212d;
+  --border:#2a2a3a;--divider:#1e1e2a;
+  --text:#e0e0ee;--muted:#72729a;--faint:#3e3e58;
+  --primary:#5b9cf6;--primary-bg:#162040;--primary-dim:#2d5499;
+  --success:#56c47a;--success-bg:#122a1c;
+  --error:#f07575;--error-bg:#2d1515;
+  --warn:#f0b055;--warn-bg:#2d1f0e;
+  --purple:#a07de8;--purple-bg:#1e1230;
+  --font:'Satoshi',system-ui,sans-serif;
+  --mono:'JetBrains Mono','Fira Code',monospace;
+  --r:6px;--r-lg:10px;
+}
+body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:100dvh;font-size:14px;line-height:1.55}
+.app{display:flex;min-height:100dvh}
+/* Sidebar */
+.sidebar{width:224px;flex-shrink:0;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;position:sticky;top:0;height:100dvh;overflow-y:auto}
+.brand{padding:20px 16px 14px;border-bottom:1px solid var(--divider);display:flex;align-items:center;gap:10px}
+.brand-icon{width:34px;height:34px;background:linear-gradient(135deg,var(--primary-dim),#1a3a70);border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.brand-name{font-weight:700;font-size:14px;line-height:1.2}
+.brand-ver{font-size:11px;color:var(--muted)}
+.nav{padding:10px 8px;flex:1}
+.nav-section{font-size:10px;font-weight:700;color:var(--faint);text-transform:uppercase;letter-spacing:.1em;padding:10px 10px 4px}
+.nav-item{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:var(--r);color:var(--muted);cursor:pointer;transition:all .15s;font-size:13px;border:none;background:none;width:100%;text-align:left}
+.nav-item:hover{background:var(--offset);color:var(--text)}
+.nav-item.active{background:var(--primary-bg);color:var(--primary);font-weight:500}
+.sidebar-footer{padding:12px 16px;border-top:1px solid var(--divider);font-size:11px;color:var(--faint)}
+/* Main */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.topbar{padding:0 24px;height:52px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10;gap:12px}
+.topbar-title{font-weight:600;font-size:14px;white-space:nowrap}
+.topbar-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.api-pill{font-family:var(--mono);font-size:11px;color:var(--muted);background:var(--offset);border:1px solid var(--border);border-radius:100px;padding:4px 12px;cursor:pointer;transition:all .15s;white-space:nowrap}
+.api-pill:hover{border-color:var(--primary);color:var(--primary)}
+.icon-btn{width:30px;height:30px;border-radius:var(--r);background:none;border:1px solid var(--border);color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .15s}
+.icon-btn:hover{background:var(--offset);color:var(--text)}
+/* Pages */
+.page{padding:24px;display:none;flex-direction:column;gap:18px}
+.page.active{display:flex}
+/* Card */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);overflow:hidden}
+.card-head{padding:13px 18px;border-bottom:1px solid var(--divider);display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:46px}
+.card-title{font-weight:600;font-size:13px}
+.card-body{padding:18px}
+/* Stats */
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:12px}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:16px 20px}
+.stat-label{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px}
+.stat-value{font-size:30px;font-weight:700;letter-spacing:-.025em;line-height:1}
+.stat-sub{font-size:11px;color:var(--muted);margin-top:3px}
+.stat-ok .stat-value{color:var(--success)}
+.stat-err .stat-value{color:var(--error)}
+.stat-info .stat-value{color:var(--primary)}
+/* Table */
+.tbl-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;padding:9px 14px;font-size:10px;font-weight:700;color:var(--faint);text-transform:uppercase;letter-spacing:.07em;border-bottom:1px solid var(--divider);white-space:nowrap}
+td{padding:10px 14px;border-bottom:1px solid var(--divider);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:rgba(255,255,255,.015)}
+/* Badge */
+.badge{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:100px;white-space:nowrap}
+.b-ok{background:var(--success-bg);color:var(--success)}
+.b-err{background:var(--error-bg);color:var(--error)}
+.b-warn{background:var(--warn-bg);color:var(--warn)}
+.b-info{background:var(--primary-bg);color:var(--primary)}
+.b-purple{background:var(--purple-bg);color:var(--purple)}
+/* Buttons */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:var(--r);font-size:13px;font-weight:500;cursor:pointer;transition:all .15s;border:none;font-family:var(--font);white-space:nowrap}
+.btn-primary{background:var(--primary-dim);color:#fff}.btn-primary:hover{filter:brightness(1.15)}
+.btn-ghost{background:none;border:1px solid var(--border);color:var(--muted)}.btn-ghost:hover{background:var(--offset);color:var(--text)}
+.btn-danger{background:none;border:1px solid var(--error-bg);color:var(--error)}.btn-danger:hover{background:var(--error-bg)}
+.btn-sm{padding:5px 10px;font-size:12px}
+/* Forms */
+.form-row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.field{display:flex;flex-direction:column;gap:5px;flex:1;min-width:130px}
+.field label{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.field input,.field select{background:var(--offset);border:1px solid var(--border);border-radius:var(--r);padding:8px 11px;color:var(--text);font-size:13px;font-family:var(--font);outline:none;transition:border-color .15s}
+.field input:focus,.field select:focus{border-color:var(--primary)}
+/* Settings */
+.settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:560px){.settings-grid{grid-template-columns:1fr}}
+.s-item{display:flex;flex-direction:column;gap:5px}
+.s-label{font-size:12px;font-weight:600;color:var(--text)}
+.s-desc{font-size:11px;color:var(--muted)}
+.s-input{background:var(--offset);border:1px solid var(--border);border-radius:var(--r);padding:9px 12px;color:var(--text);font-size:15px;font-family:var(--mono);outline:none;transition:border-color .15s;width:100%}
+.s-input:focus{border-color:var(--primary)}
+/* Anomaly */
+.anomaly-row{display:flex;align-items:center;gap:12px;padding:13px 18px;border-bottom:1px solid var(--divider)}
+.anomaly-row:last-child{border-bottom:none}
+.anomaly-icon{width:36px;height:36px;border-radius:var(--r);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.a-user{background:var(--warn-bg);color:var(--warn)}
+.a-ip{background:var(--error-bg);color:var(--error)}
+.anomaly-info{flex:1;min-width:0}
+.anomaly-info .desc{font-size:13px;font-weight:500}
+.anomaly-info .meta{font-size:11px;color:var(--muted);margin-top:3px}
+.anomaly-count{font-size:22px;font-weight:700;color:var(--error);font-family:var(--mono);flex-shrink:0}
+/* Chart */
+.chart-wrap{display:flex;align-items:flex-end;gap:8px;height:90px}
+.bar-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px}
+.bar-pair{display:flex;gap:2px;align-items:flex-end;height:68px}
+.bar{min-height:2px;border-radius:3px 3px 0 0;transition:.2s}
+.bar:hover{filter:brightness(1.2)}
+.bk-ok{background:var(--success)}
+.bk-err{background:var(--error)}
+.bar-day{font-size:9px;color:var(--faint)}
+/* Toast */
+.toasts{position:fixed;bottom:20px;right:20px;z-index:999;display:flex;flex-direction:column;gap:8px}
+.toast{background:var(--surface2);border:1px solid var(--border);border-radius:var(--r-lg);padding:11px 16px;font-size:13px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 28px rgba(0,0,0,.45);animation:tin .2s ease;min-width:230px}
+.t-ok{border-left:3px solid var(--success)}.t-err{border-left:3px solid var(--error)}
+@keyframes tin{from{transform:translateY(8px);opacity:0}to{transform:translateY(0);opacity:1}}
+/* Empty */
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:44px 24px;color:var(--faint);gap:8px;font-size:13px;text-align:center}
+/* Code */
+code{font-family:var(--mono);font-size:11px;background:var(--offset);padding:1px 5px;border-radius:3px;color:var(--primary)}
+/* Pagination */
+.pager{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+.pager-info{font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- SIDEBAR -->
+<nav class="sidebar">
+  <div class="brand">
+    <div class="brand-icon">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a0d0ff" stroke-width="2.5">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+      </svg>
+    </div>
+    <div>
+      <div class="brand-name">2FA Service</div>
+      <div class="brand-ver">Admin Panel · v1.0</div>
+    </div>
+  </div>
+  <div class="nav">
+    <div class="nav-section">Мониторинг</div>
+    <button class="nav-item active" onclick="nav('dashboard')">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+      Дашборд
+    </button>
+    <button class="nav-item" onclick="nav('logs')">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      Журнал событий
+    </button>
+    <button class="nav-item" onclick="nav('anomalies')">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      Аномалии
+      <span id="anom-badge" style="display:none;margin-left:auto;background:var(--error);color:#fff;font-size:10px;font-weight:700;border-radius:100px;padding:1px 6px"></span>
+    </button>
+    <div class="nav-section">Управление</div>
+    <button class="nav-item" onclick="nav('users')">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      Пользователи
+    </button>
+    <button class="nav-item" onclick="nav('settings')">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/></svg>
+      Политики безопасности
+    </button>
+  </div>
+  <div class="sidebar-footer">ВКР 2026 · НГУЭУ · ФИИТ</div>
+</nav>
+
+<!-- MAIN AREA -->
+<div class="main">
+  <div class="topbar">
+    <span class="topbar-title" id="page-title">Дашборд</span>
+    <div class="topbar-right">
+      <div class="api-pill" id="api-display" onclick="changeApi()">http://localhost:8000</div>
+      <button class="icon-btn" onclick="refresh()" title="Обновить данные">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- ── DASHBOARD ── -->
+  <div id="pg-dashboard" class="page active">
+    <div class="stats-grid">
+      <div class="stat stat-info"><div class="stat-label">Событий сегодня</div><div class="stat-value" id="st-total">—</div></div>
+      <div class="stat stat-ok"><div class="stat-label">Успешных входов</div><div class="stat-value" id="st-ok">—</div></div>
+      <div class="stat stat-err"><div class="stat-label">Неудачных попыток</div><div class="stat-value" id="st-fail">—</div></div>
+      <div class="stat stat-info"><div class="stat-label">Успешность</div><div class="stat-value" id="st-rate">—</div><div class="stat-sub">за сегодня</div></div>
+      <div class="stat"><div class="stat-label">Всего в журнале</div><div class="stat-value" id="st-all" style="color:var(--muted)">—</div></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">Активность за последние 7 дней</span>
+        <div style="display:flex;gap:12px;font-size:11px;color:var(--muted)">
+          <span><span style="color:var(--success)">■</span> Успешные</span>
+          <span><span style="color:var(--error)">■</span> Неудачные</span>
+        </div>
+      </div>
+      <div class="card-body"><div class="chart-wrap" id="chart"></div></div>
+    </div>
+  </div>
+
+  <!-- ── LOGS ── -->
+  <div id="pg-logs" class="page">
+    <div class="card">
+      <div class="card-head"><span class="card-title">Фильтры</span></div>
+      <div class="card-body">
+        <div class="form-row">
+          <div class="field"><label>Пользователь</label><input id="f-user" placeholder="ivanov" oninput="debLog()"></div>
+          <div class="field" style="max-width:150px"><label>Результат</label>
+            <select id="f-ok" onchange="logsPage=1;loadLogs()">
+              <option value="">Все</option><option value="true">Успешные</option><option value="false">Неудачные</option>
+            </select>
+          </div>
+          <div class="field" style="max-width:175px"><label>Тип события</label>
+            <select id="f-type" onchange="logsPage=1;loadLogs()">
+              <option value="">Все</option><option value="request_code">request_code</option><option value="validate">validate</option>
+            </select>
+          </div>
+          <button class="btn btn-ghost" onclick="resetLogs()">Сбросить</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">Журнал событий аутентификации</span>
+        <span id="logs-total" style="font-size:12px;color:var(--muted)"></span>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Время</th><th>Пользователь</th><th>Событие</th><th>Результат</th><th>Причина</th><th>IP-адрес</th></tr></thead>
+          <tbody id="logs-body"></tbody>
+        </table>
+      </div>
+      <div style="padding:11px 18px;border-top:1px solid var(--divider)">
+        <div class="pager">
+          <span class="pager-info" id="logs-page-info"></span>
+          <button class="btn btn-ghost btn-sm" id="btn-prev" onclick="logsPage--;loadLogs()">← Назад</button>
+          <button class="btn btn-ghost btn-sm" id="btn-next" onclick="logsPage++;loadLogs()">Вперёд →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── ANOMALIES ── -->
+  <div id="pg-anomalies" class="page">
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">Обнаруженные аномалии</span>
+        <span style="font-size:11px;color:var(--muted)">Анализ за последний час</span>
+      </div>
+      <div id="anom-list"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><span class="card-title">Правила обнаружения аномалий</span></div>
+      <div class="card-body">
+        <table>
+          <thead><tr><th>Правило</th><th>Порог</th><th>Тип</th></tr></thead>
+          <tbody>
+            <tr><td>Неудачные попытки одного пользователя</td><td><code>≥ 5</code> за 1 час</td><td><span class="badge b-warn">multiple_failures_user</span></td></tr>
+            <tr><td>Неудачные попытки с одного IP-адреса</td><td><code>≥ 10</code> за 1 час</td><td><span class="badge b-err">suspicious_ip</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── USERS ── -->
+  <div id="pg-users" class="page">
+    <div class="card">
+      <div class="card-head"><span class="card-title">Добавить пользователя</span></div>
+      <div class="card-body">
+        <div class="form-row">
+          <div class="field"><label>Логин (как в 1С)</label><input id="u-login" placeholder="ivanov"></div>
+          <div class="field"><label>Telegram chat_id</label><input id="u-contact" placeholder="123456789"></div>
+          <div class="field" style="max-width:155px"><label>Провайдер</label>
+            <select id="u-prov"><option value="telegram">Telegram</option><option value="sms">SMS</option><option value="email">Email</option></select>
+          </div>
+          <button class="btn btn-primary" onclick="addUser()">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Добавить
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">Список пользователей</span>
+        <span id="users-cnt" style="font-size:12px;color:var(--muted)"></span>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Логин</th><th>Контакт</th><th>Провайдер</th><th>2FA</th><th>Создан</th><th></th></tr></thead>
+          <tbody id="users-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── SETTINGS ── -->
+  <div id="pg-settings" class="page">
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">Политики безопасности</span>
+        <span style="font-size:11px;color:var(--success)">● Изменения применяются сразу</span>
+      </div>
+      <div class="card-body">
+        <div class="settings-grid">
+          <div class="s-item">
+            <div class="s-label">Время жизни кода (секунды)</div>
+            <input class="s-input" id="cfg-ttl" type="number" min="60" max="3600">
+            <div class="s-desc">Через сколько секунд OTP-код становится недействительным</div>
+          </div>
+          <div class="s-item">
+            <div class="s-label">Максимум попыток ввода</div>
+            <input class="s-input" id="cfg-att" type="number" min="1" max="10">
+            <div class="s-desc">После N неверных попыток — блокировка до истечения TTL</div>
+          </div>
+          <div class="s-item">
+            <div class="s-label">Длина кода (количество цифр)</div>
+            <input class="s-input" id="cfg-len" type="number" min="4" max="8">
+            <div class="s-desc">Рекомендуется 6 — стандарт RFC 6238 (TOTP)</div>
+          </div>
+          <div class="s-item">
+            <div class="s-label">Провайдер доставки по умолчанию</div>
+            <select class="s-input" id="cfg-prov">
+              <option value="telegram">Telegram</option>
+              <option value="sms">SMS</option>
+              <option value="email">Email</option>
+            </select>
+            <div class="s-desc">Канал отправки OTP-кодов пользователям</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:22px">
+          <button class="btn btn-primary" onclick="saveSettings()">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13"/><polyline points="7 3 7 8 15 8"/></svg>
+            Сохранить настройки
+          </button>
+          <button class="btn btn-ghost" onclick="loadSettings()">Отменить изменения</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><span class="card-title">Рекомендуемые значения</span></div>
+      <div class="card-body">
+        <table>
+          <thead><tr><th>Параметр</th><th>Рекомендовано</th><th>Описание</th></tr></thead>
+          <tbody>
+            <tr><td><code>otp_ttl_seconds</code></td><td>300 – 600</td><td style="color:var(--muted)">5–10 минут достаточно для ввода кода пользователем</td></tr>
+            <tr><td><code>otp_max_attempts</code></td><td>3 – 5</td><td style="color:var(--muted)">3 попытки — баланс между безопасностью и удобством</td></tr>
+            <tr><td><code>otp_code_length</code></td><td>6</td><td style="color:var(--muted)">6 цифр — международный стандарт одноразовых паролей</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /main -->
+</div><!-- /app -->
+<div class="toasts" id="toasts"></div>
+
+<script>
+let API = 'http://localhost:8000';
+const DEMO_MODE = new URLSearchParams(location.search).get('demo') === '1';
+let logsPage = 1;
+const logsLimit = 50;
+let curPage = 'dashboard';
+let debT = null;
+
+document.getElementById('api-display').textContent = DEMO_MODE ? 'demo data' : API;
+
+const PAGE_TITLES = {dashboard:'Дашборд',logs:'Журнал событий',anomalies:'Аномалии',users:'Пользователи',settings:'Политики безопасности'};
+
+const DEMO = {
+  stats: {
+    total_today: 42,
+    success_today: 36,
+    failed_today: 6,
+    success_rate: 86,
+    total_all: 1284,
+    daily: [
+      {date:'2026-05-20', successes:31, failures:4},
+      {date:'2026-05-21', successes:35, failures:3},
+      {date:'2026-05-22', successes:28, failures:5},
+      {date:'2026-05-23', successes:40, failures:7},
+      {date:'2026-05-24', successes:33, failures:2},
+      {date:'2026-05-25', successes:45, failures:8},
+      {date:'2026-05-26', successes:36, failures:6},
+    ],
+  },
+  logs: [
+    {id:1284, created_at:'2026-05-26T18:42:10', username:'ivanov', event_type:'validate', success:true, reason:null, ip_address:'192.168.1.24'},
+    {id:1283, created_at:'2026-05-26T18:40:55', username:'petrova', event_type:'request_code', success:true, reason:null, ip_address:'192.168.1.33'},
+    {id:1282, created_at:'2026-05-26T18:39:11', username:'sidorov', event_type:'validate', success:false, reason:'invalid_code', ip_address:'192.168.1.45'},
+    {id:1281, created_at:'2026-05-26T18:37:02', username:'admin', event_type:'validate', success:false, reason:'max_attempts', ip_address:'10.10.4.18'},
+    {id:1280, created_at:'2026-05-26T18:34:48', username:'buh_01', event_type:'request_code', success:true, reason:null, ip_address:'192.168.1.51'},
+    {id:1279, created_at:'2026-05-26T18:32:05', username:'warehouse', event_type:'validate', success:true, reason:null, ip_address:'192.168.1.61'},
+  ],
+  anomalies: [
+    {type:'suspicious_user', description:'Пять неудачных вводов OTP для одной учетной записи за последний час', target:'sidorov', count:5},
+    {type:'suspicious_ip', description:'Повышенное число отказов с одного IP-адреса', target:'10.10.4.18', count:14},
+  ],
+  users: [
+    {username:'ivanov', delivery_contact:'83411234567', delivery_provider:'telegram', is_2fa_enabled:true, created_at:'2026-05-12T09:30:00'},
+    {username:'petrova', delivery_contact:'petrova@example.local', delivery_provider:'email', is_2fa_enabled:true, created_at:'2026-05-14T11:15:00'},
+    {username:'sidorov', delivery_contact:'83417654321', delivery_provider:'sms', is_2fa_enabled:true, created_at:'2026-05-16T13:20:00'},
+    {username:'test_user', delivery_contact:'123456789', delivery_provider:'telegram', is_2fa_enabled:false, created_at:'2026-05-19T16:05:00'},
+  ],
+  settings: {
+    otp_ttl_seconds: 600,
+    otp_max_attempts: 3,
+    otp_code_length: 6,
+    delivery_provider: 'telegram',
+  },
+};
+
+function demoApi(path) {
+  if(path.startsWith('/monitoring/stats')) return Promise.resolve(DEMO.stats);
+  if(path.startsWith('/monitoring/logs')) return Promise.resolve({total: DEMO.logs.length, logs: DEMO.logs});
+  if(path.startsWith('/monitoring/anomalies')) return Promise.resolve(DEMO.anomalies);
+  if(path.startsWith('/admin/users')) return Promise.resolve(DEMO.users);
+  if(path.startsWith('/admin/settings')) return Promise.resolve(DEMO.settings);
+  return Promise.resolve({});
+}
+
+function nav(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('pg-' + name).classList.add('active');
+  const items = document.querySelectorAll('.nav-item');
+  const order = ['dashboard','logs','anomalies','users','settings'];
+  items[order.indexOf(name)].classList.add('active');
+  document.getElementById('page-title').textContent = PAGE_TITLES[name];
+  curPage = name;
+  refresh();
+}
+
+function refresh() {
+  if(curPage==='dashboard') loadStats();
+  else if(curPage==='logs') loadLogs();
+  else if(curPage==='anomalies') loadAnomalies();
+  else if(curPage==='users') loadUsers();
+  else if(curPage==='settings') loadSettings();
+}
+
+function changeApi() {
+  const u = prompt('Адрес API (например: http://localhost:8000):', API);
+  if(u) { API = u.replace(/\/$/,''); document.getElementById('api-display').textContent = API; refresh(); }
+}
+
+// ── HTTP ──
+async function api(path, opt={}) {
+  if(DEMO_MODE) return demoApi(path, opt);
+  const r = await fetch(API+path, {headers:{'Content-Type':'application/json'},...opt}).catch(e=>{throw new Error('Нет соединения с сервером')});
+  if(!r.ok) { const e = await r.json().catch(()=>({detail:r.status})); throw new Error(e.detail||r.status); }
+  return r.json();
+}
+
+// ── Toast ──
+function toast(msg, type='ok') {
+  const el = document.createElement('div');
+  el.className = 'toast t-'+type;
+  el.innerHTML = `<span style="font-size:16px">${type==='ok'?'✓':'✕'}</span><span>${msg}</span>`;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(()=>el.remove(), 3500);
+}
+
+function esc(s){return s==null?'':String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function dt(s){try{return new Date(s).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'})}catch{return s||'—'}}
+
+// ── Dashboard ──
+async function loadStats() {
+  try {
+    const d = await api('/monitoring/stats');
+    document.getElementById('st-total').textContent = d.total_today;
+    document.getElementById('st-ok').textContent = d.success_today;
+    document.getElementById('st-fail').textContent = d.failed_today;
+    document.getElementById('st-rate').textContent = d.success_rate+'%';
+    document.getElementById('st-all').textContent = d.total_all;
+    renderChart(d.daily||[]);
+  } catch(e){toast(e.message,'err')}
+}
+
+function renderChart(days) {
+  const el = document.getElementById('chart');
+  if(!days.length){el.innerHTML='<div class="empty" style="width:100%">Нет данных за последние 7 дней</div>';return}
+  const mx = Math.max(...days.flatMap(d=>[d.successes||0,d.failures||0]),1);
+  el.innerHTML = days.map(d=>{
+    const sh = Math.round(((d.successes||0)/mx)*64), fh = Math.round(((d.failures||0)/mx)*64);
+    return `<div class="bar-col"><div class="bar-pair"><div class="bar bk-ok" style="width:12px;height:${sh}px" title="${d.successes} успешных"></div><div class="bar bk-err" style="width:12px;height:${fh}px" title="${d.failures} неудачных"></div></div><div class="bar-day">${(d.date||'').slice(5)}</div></div>`;
+  }).join('');
+}
+
+// ── Logs ──
+function debLog(){clearTimeout(debT);debT=setTimeout(()=>{logsPage=1;loadLogs()},400)}
+function resetLogs(){document.getElementById('f-user').value='';document.getElementById('f-ok').value='';document.getElementById('f-type').value='';logsPage=1;loadLogs()}
+
+async function loadLogs() {
+  const u = document.getElementById('f-user').value.trim();
+  const ok = document.getElementById('f-ok').value;
+  const tp = document.getElementById('f-type').value;
+  let qs=`?page=${logsPage}&limit=${logsLimit}`;
+  if(u) qs+='&username='+encodeURIComponent(u);
+  if(ok!=='') qs+='&success='+ok;
+  if(tp) qs+='&event_type='+encodeURIComponent(tp);
+  try {
+    const d = await api('/monitoring/logs'+qs);
+    document.getElementById('logs-total').textContent = d.total+' событий';
+    const tp2 = Math.max(1,Math.ceil(d.total/logsLimit));
+    document.getElementById('logs-page-info').textContent = `Стр. ${logsPage} из ${tp2}`;
+    document.getElementById('btn-prev').disabled = logsPage<=1;
+    document.getElementById('btn-next').disabled = logsPage>=tp2;
+    const tb = document.getElementById('logs-body');
+    if(!d.logs.length){tb.innerHTML='<tr><td colspan="7"><div class="empty">Нет событий по заданным фильтрам</div></td></tr>';return}
+    tb.innerHTML = d.logs.map(l=>`<tr>
+      <td style="color:var(--faint);font-family:var(--mono);font-size:11px">${l.id}</td>
+      <td style="font-size:12px;color:var(--muted);white-space:nowrap">${dt(l.created_at)}</td>
+      <td><strong>${esc(l.username)}</strong></td>
+      <td><span class="badge b-info">${esc(l.event_type)}</span></td>
+      <td><span class="badge ${l.success?'b-ok':'b-err'}">${l.success?'✓ успех':'✕ ошибка'}</span></td>
+      <td style="font-size:12px">${l.reason?`<code>${esc(l.reason)}</code>`:'—'}</td>
+      <td style="font-family:var(--mono);font-size:11px;color:var(--muted)">${esc(l.ip_address||'—')}</td>
+    </tr>`).join('');
+  } catch(e){toast(e.message,'err')}
+}
+
+// ── Anomalies ──
+async function loadAnomalies() {
+  try {
+    const items = await api('/monitoring/anomalies');
+    const badge = document.getElementById('anom-badge');
+    if(items.length){badge.style.display='inline';badge.textContent=items.length}else{badge.style.display='none'}
+    const el = document.getElementById('anom-list');
+    if(!items.length){
+      el.innerHTML='<div class="empty"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="color:var(--success)"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><div style="font-size:14px;color:var(--text)">Аномалий не обнаружено</div><div>Система работает в штатном режиме</div></div>';
+      return;
+    }
+    el.innerHTML = items.map(a=>{
+      const isIp = a.type==='suspicious_ip';
+      return `<div class="anomaly-row">
+        <div class="anomaly-icon ${isIp?'a-ip':'a-user'}">
+          ${isIp
+            ?'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>'
+            :'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>'
+          }
+        </div>
+        <div class="anomaly-info">
+          <div class="desc">${esc(a.description)}</div>
+          <div class="meta"><span class="badge ${isIp?'b-err':'b-warn'}">${esc(a.type)}</span> &nbsp;·&nbsp; цель: <code>${esc(a.target)}</code></div>
+        </div>
+        <div class="anomaly-count">${a.count}</div>
+      </div>`;
+    }).join('');
+  } catch(e){toast(e.message,'err')}
+}
+
+// ── Users ──
+async function loadUsers() {
+  try {
+    const users = await api('/admin/users');
+    document.getElementById('users-cnt').textContent = users.length+' пользователей';
+    const tb = document.getElementById('users-body');
+    if(!users.length){tb.innerHTML='<tr><td colspan="6"><div class="empty">Нет пользователей</div></td></tr>';return}
+    tb.innerHTML = users.map(u=>`<tr>
+      <td><strong>${esc(u.username)}</strong></td>
+      <td style="font-family:var(--mono);font-size:12px;color:var(--muted)">${esc(u.delivery_contact)}</td>
+      <td><span class="badge b-purple">${esc(u.delivery_provider)}</span></td>
+      <td><span class="badge ${u.is_2fa_enabled?'b-ok':'b-err'}">${u.is_2fa_enabled?'✓ включена':'✕ отключена'}</span></td>
+      <td style="font-size:12px;color:var(--muted)">${dt(u.created_at)}</td>
+      <td><div style="display:flex;gap:6px">
+        <button class="btn btn-ghost btn-sm" onclick="toggleUser('${esc(u.username)}')">${u.is_2fa_enabled?'Откл':'Вкл'} 2FA</button>
+        <button class="btn btn-danger btn-sm" onclick="delUser('${esc(u.username)}')">Удалить</button>
+      </div></td>
+    </tr>`).join('');
+  } catch(e){toast(e.message,'err')}
+}
+
+async function addUser() {
+  const login = document.getElementById('u-login').value.trim();
+  const contact = document.getElementById('u-contact').value.trim();
+  const provider = document.getElementById('u-prov').value;
+  if(!login||!contact){toast('Заполните логин и контакт','err');return}
+  try {
+    await api('/admin/users',{method:'POST',body:JSON.stringify({username:login,contact,provider})});
+    toast('Пользователь «'+login+'» добавлен');
+    document.getElementById('u-login').value=''; document.getElementById('u-contact').value='';
+    loadUsers();
+  } catch(e){toast(e.message,'err')}
+}
+
+async function delUser(username) {
+  if(!confirm('Удалить пользователя «'+username+'»?\nВсе его данные в системе будут удалены.')) return;
+  try { await api('/admin/users/'+encodeURIComponent(username),{method:'DELETE'}); toast('Пользователь «'+username+'» удалён'); loadUsers(); }
+  catch(e){toast(e.message,'err')}
+}
+
+async function toggleUser(username) {
+  try {
+    const r = await api('/admin/users/'+encodeURIComponent(username)+'/toggle',{method:'PATCH'});
+    toast(username+': 2FA '+(r.is_2fa_enabled?'включена':'отключена'));
+    loadUsers();
+  } catch(e){toast(e.message,'err')}
+}
+
+// ── Settings ──
+async function loadSettings() {
+  try {
+    const s = await api('/admin/settings');
+    document.getElementById('cfg-ttl').value = s.otp_ttl_seconds||300;
+    document.getElementById('cfg-att').value = s.otp_max_attempts||3;
+    document.getElementById('cfg-len').value = s.otp_code_length||6;
+    document.getElementById('cfg-prov').value = s.delivery_provider||'telegram';
+  } catch(e){toast(e.message,'err')}
+}
+
+async function saveSettings() {
+  const body = {
+    otp_ttl_seconds: parseInt(document.getElementById('cfg-ttl').value),
+    otp_max_attempts: parseInt(document.getElementById('cfg-att').value),
+    otp_code_length: parseInt(document.getElementById('cfg-len').value),
+    delivery_provider: document.getElementById('cfg-prov').value,
+  };
+  try { await api('/admin/settings',{method:'PUT',body:JSON.stringify(body)}); toast('Настройки сохранены'); }
+  catch(e){toast(e.message,'err')}
+}
+
+loadStats();
+</script>
+</body>
+</html>
